@@ -9,7 +9,10 @@ export async function versions({id,latest},output) {
   const prior=Number(latest)-1;
   const diff=await read('/api/compare/'+id+'?prior='+prior+'&next='+latest);
   output.replaceChildren(el('h3',{},'刊发 '+prior+' → '+latest),
-    pairs([['旧值',rate(diff.from.rate)],['新值',rate(diff.to.rate)],
+    pairs([['变化类别',diff.changeKind==='copy'?'仅文案更正 · 事实依据未变':'统计依据更新 · 重新核校'],
+      ['文案版',diff.textVersions.prior+' → '+diff.textVersions.next],
+      ['事实版（数据版）',diff.factVersions.prior+' → '+diff.factVersions.next],
+      ['旧值',rate(diff.from.rate)],['新值',rate(diff.to.rate)],
       ['范围',diff.changedScope?'比较范围已经变化':'相同口径'],
       ['差',diff.change===null?'不直接比较':(diff.change/10).toFixed(1)+' 个百分点']]),
     table(['网点及月份','原文件','原版','新文件','新版'],diff.revisions.map(row=>[

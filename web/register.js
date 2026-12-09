@@ -14,10 +14,12 @@ export async function render(context) {
       const book=await read('/api/register?'+query);
       if(!context.active()||generation!==run) return;
       const rows=book.entries.map(row=>[el('a',{href:'/public/'+row.id+'/'+row.release},row.title),
-        row.period,row.release,row.scope.join('、'),row.numerator+' / '+row.denominator,rate(row.perMille),status(row.status)]);
+        row.lang==='zh'?'中文':'English',row.period,row.release,row.textVersion+' / '+row.factVersion,
+        row.scope.join('、'),row.numerator+' / '+row.denominator,rate(row.perMille),status(row.status)]);
       query.set('download','1');
       result.replaceChildren(el('p',{},book.entries.length+' 份公开声明'),
-        el('a',{href:'/api/register?'+query},'下载当前清单'),table(['声明','报告月','刊发号','范围','样本','比率','状态'],rows));
+        el('a',{href:'/api/register?'+query},'下载当前清单'),
+        table(['声明','语言','报告月','刊发号','文案/事实版','范围','样本','比率','状态'],rows));
       message.textContent='';
     } catch(error){if(context.active()&&generation===run)message.textContent=error.message;}
   }

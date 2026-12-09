@@ -10,19 +10,21 @@ export function publicRegister(data,filter) {
   const since=filter.since ? month(filter.since) : null;
   const until=filter.until ? month(filter.until) : null;
   verify(!since||!until||since<=until,'interval','起始月份不可晚于终止月份');
-  const entries=registry(data,{metric:filter.metric}).filter(row=>
+  const entries=registry(data,{metric:filter.metric,lang:filter.lang,family:filter.family}).filter(row=>
     (!since||row.period>=since)&&(!until||row.period<=until));
-  return {since,until,metric:filter.metric??null,entries:entries.map(row=>{
+  return {since,until,metric:filter.metric??null,lang:filter.lang??null,entries:entries.map(row=>{
     const {packet}=published(data,row.id,row.release);
     return {...row,scope:packet.numbers.selection.scope,denominator:packet.numbers.current.denominator,
-      numerator:packet.numbers.current.numerator,baseline:packet.numbers.selection.baseline};
+      numerator:packet.numbers.current.numerator,baseline:packet.numbers.selection.baseline,
+      factVersion:packet.numbers.factVersion,textVersion:packet.numbers.textVersion};
   })};
 }
 
 export function registerTSV(book) {
-  const header=['声明号','刊发号','标题','指标','期间','纳入网点','分子','分母','千分比','公开状态'];
+  const header=['声明号','声明族','语言','刊发号','文案版','事实版','标题','指标','期间','纳入网点','分子','分母','千分比','公开状态'];
   const rows=book.entries.map(row=>[
-    row.id,row.release,row.title,row.metric,row.period,row.scope.join('、'),
+    row.id,row.family,row.lang==='zh'?'中文':'English',row.release,row.textVersion,row.factVersion,
+    row.title,row.metric,row.period,row.scope.join('、'),
     row.numerator,row.denominator,row.perMille,row.status,
   ]);
   return [header,...rows].map(row=>row.map(field).join('\t')).join('\n')+'\n';

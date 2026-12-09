@@ -47,6 +47,37 @@ test('HTTP 公开初始页面可直接阅读并沿冻结版下载原事实',asyn
   assert.doesNotMatch(directory,/RECYCLE\/1/);
 });
 
+test('HTTP 中英文公开页、声明族与版次字段均可公开读取',async t=>{
+  const {get}=await setup(t);
+  const catalog=await (await get('/api/catalog')).json();
+  assert.deepEqual(catalog.languages,{zh:'中文',en:'English'});
+  const publicList=await (await get('/api/public')).json();
+  assert.deepEqual(publicList.map(row=>row.id).sort(),['RECYCLE','RECYCLE_EN']);
+  const enPage=await (await get('/public/RECYCLE_EN/1')).text();
+  assert.match(enPage,/lang="en"/);
+  assert.match(enPage,/All sites/);
+  assert.match(enPage,/事实版（数据版）<\/dt><dd>1/);
+  assert.match(enPage,/文案版<\/dt><dd>1/);
+  assert.match(enPage,/其他语言正式版/);
+  assert.match(enPage,/\/public\/RECYCLE\/1/);
+  const zhPage=await (await get('/public/RECYCLE/1')).text();
+  assert.match(zhPage,/lang="zh-CN"/);
+  assert.doesNotMatch(zhPage,/All sites/);
+  const family=await (await get('/api/family/RECYCLE')).json();
+  assert.equal(family.members.length,2);
+  assert.deepEqual(family.members.map(m=>m.view.statement.lang).sort(),['en','zh']);
+  assert.ok(family.members.every(m=>m.status[0].factVersion===1));
+  const enPacket=await (await get('/api/public/RECYCLE_EN/1?download=1')).json();
+  assert.equal(enPacket.family,'RECYCLE');
+  assert.equal(enPacket.lang,'en');
+  assert.equal(enPacket.changeKind,'facts');
+  assert.equal(enPacket.numbers.factVersion,1);
+  assert.equal(enPacket.numbers.textVersion,1);
+  const englishOnly=await (await get('/api/public?lang=en')).json();
+  assert.equal(englishOnly.length,1);
+  assert.equal(englishOnly[0].id,'RECYCLE_EN');
+});
+
 test('HTTP 更正标注公开页待复核，旧公开凭证不改变',async t=>{
   const {get,post}=await setup(t);
   const initial=(await (await get('/api/public/RECYCLE/1')).json()).packet;
@@ -79,6 +110,7 @@ test('正常坏输入不会进入业务状态或错误发布',async t=>{
   for(const [url,error] of [
     ['/api/missing','path'],['/api/public/UNKNOWN/1','reference'],
     ['/api/public/RECYCLE/9','not-published'],['/api/work/UNKNOWN','reference'],
+    ['/api/family/UNKNOWN','reference'],
     ['/api/impact?site=EAST&metric=reuse&period=2026-11&revision=99','missing-source'],
   ]) {
     const response=await get(url);
@@ -95,7 +127,8 @@ test('正常坏输入不会进入业务状态或错误发布',async t=>{
   const missing=await post('/api/measure',{metric:'unknown',scope:['EAST'],period:'2026-11'});
   assert.equal(missing.status,404);
   assert.equal((await (await get('/api/work')).json()).epoch,0);
-  assert.equal((await (await get('/api/public')).json()).length,1);
+  assert.equal((await (await get('/api/public')).json()).length,2);
+  assert.equal((await (await get('/api/public?lang=zh')).json()).length,1);
 });
 
 test('构建清单中每个真实脚本、引用及服务端入口对应',async t=>{

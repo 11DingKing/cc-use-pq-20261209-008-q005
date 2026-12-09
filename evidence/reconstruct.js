@@ -17,8 +17,10 @@ export function reconstruct(data,packet) {
   }
   const measured=measurement(archive,selection);
   const regenerated=publicNumbers(measured);
-  const identical=JSON.stringify(regenerated)===JSON.stringify(packet.numbers)
+  const strip=packet=>{ const {factVersion,textVersion,...rest}=packet; return rest; };
+  const identical=JSON.stringify(strip(regenerated))===JSON.stringify(strip(packet.numbers))
     &&measured.fingerprint===packet.fingerprint;
   return {id:packet.id,release:packet.release,identical,rows,
+    factVersion:packet.numbers.factVersion,textVersion:packet.numbers.textVersion,
     current:regenerated.current,former:regenerated.former,exactChange:regenerated.exactChange};
 }

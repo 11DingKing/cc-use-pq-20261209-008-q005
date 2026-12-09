@@ -60,5 +60,6 @@ export function publicNumbers(facts) {
     selection:facts.selection, metric:facts.metric, current:reduce(facts.current),
     former:reduce(facts.former), exactChange:facts.exactChange,
     references:facts.references.map(([site,period,revision,document])=>({ site,period,revision,document })),
+    factVersion:null, textVersion:null,
   };
 }

@@ -1,27 +1,28 @@
-import { people, sites, metrics, person, verify } from '../evidence/contract.js';
+import { people, sites, metrics, person, verify, languageCode } from '../evidence/contract.js';
 import { measurement } from '../evidence/measure.js';
 import { submitSource, sourceHistory, sourceList } from '../evidence/source.js';
 import { createStatement, reviseStatement, propose, examine, issue, reopen, statementOf,
   reviewStates, reviewView } from './workflow.js';
-import { registry, published, difference } from './publication.js';
+import { registry, published, difference, familyStatus } from './publication.js';
 import { collectionBoard,revisionImpact } from '../evidence/coverage.js';
 import { publicRegister } from './export.js';
 import { openWork } from './assessment.js';
 import { reconstruct } from '../evidence/reconstruct.js';
+import { familyMembers } from './family.js';
 
 function draftRows(data,filter) {
   if(filter) verify(reviewStates.includes(filter),'state','未知审校状态');
   return Object.values(data.statements).filter(row=>!filter||row.state===filter).map(row=>{
     const info=reviewView(data,row);
-    return { id:row.id,title:row.title,period:row.selection.period,metric:row.selection.metric,
-      state:row.state,version:row.version,ready:info.facts.ready,stale:info.needsRecheck,
-      released:row.published.at(-1)?.release??null };
+    return { id:row.id,family:row.family,lang:row.lang,title:row.title,period:row.selection.period,
+      metric:row.selection.metric,state:row.state,version:row.version,
+      ready:info.facts.ready,stale:info.needsRecheck,released:row.published.at(-1)?.release??null };
   }).sort((a,b)=>a.id.localeCompare(b.id));
 }
 
 export class Office {
   constructor(archive) { this.archive=archive; }
-  catalog() { return {sites,metrics,people}; }
+  catalog() { return {sites,metrics,people,languages:{zh:'中文',en:'English'}}; }
   record(input) {
     person(input.actor,'source');
     return this.archive.change('source',input,(data,at)=>submitSource(data,input,input.actor,at));
@@ -38,8 +39,17 @@ export class Office {
     return this.archive.read((data,epoch)=>({rows:draftRows(data,filter),epoch,summary:openWork(data)}));
   }
   statement(id) { return this.archive.read(data=>reviewView(data,statementOf(data,id))); }
+  family(family) {
+    return this.archive.read(data=>{
+      const members=familyMembers(data,family);
+      verify(members.length,'reference','声明族不存在',404);
+      return {family,members:members
+        .map(statement=>({view:reviewView(data,statement),status:familyStatus(data,statement)}))};
+    });
+  }
   write(input) {
     person(input.actor,'editor');
+    if(input.lang) languageCode(input.lang);
     return this.archive.change('draft',input,(data,at)=>({statement:createStatement(data,input,input.actor,at)}));
   }
   action(id,action,input) {
@@ -49,7 +59,7 @@ export class Office {
     return this.archive.change(action+'/'+id,input,(data,at)=>{
       const state=statementOf(data,id);
       let next;
-      if(action==='edit') next=reviseStatement(state,input,input.actor,at);
+      if(action==='edit') next=reviseStatement(data,state,input,input.actor,at);
       if(action==='propose') next=propose(data,state,input,input.actor,at);
       if(action==='review') next=examine(data,state,input,input.actor,at);
       if(action==='publish') next=issue(data,state,input,input.actor,at);

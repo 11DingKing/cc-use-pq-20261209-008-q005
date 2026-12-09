@@ -62,6 +62,7 @@ async function api(request,url,office,response) {
     }
     if(area==='work'&&path.length===1) return office.statements(filter.state);
     if(area==='work'&&path.length===2) return office.statement(id);
+    if(area==='family'&&path.length===2) return office.family(id);
     if(area==='public'&&path.length===1) return office.directory(filter);
     if(area==='public'&&id&&path.length<=3) {
       const result=office.release(id,version(action));
@@ -121,7 +122,7 @@ export function makeServer(office,factory,manifest) {
         const [,base,id,requested,extra]=url.pathname.split('/');
         verify(id&&extra===undefined,'path','没有该公开页面',404);
         const result=office.release(decodeURIComponent(id),version(requested));
-        send(response,200,shell(manifest,'statement',mode,result.packet.title,publicView(result,mode)),type);
+        send(response,200,shell(manifest,'statement',mode,result.packet.title,publicView(result,mode),result.packet.lang),type);
       } else throw new FactError('path','没有该入口',404);
     } catch(error) {
       if(response.writableEnded) return;

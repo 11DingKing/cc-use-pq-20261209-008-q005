@@ -1,11 +1,17 @@
-import { key, content, integer, verify, itemOf } from '../evidence/contract.js';
+import { key, content, integer, verify, languageCode } from '../evidence/contract.js';
 import { normalizeSelection, measurement, publicNumbers } from '../evidence/measure.js';
+import { statementId, ensureSharedSelection, familyMembers, familyOfId } from './family.js';
 
 export const reviewStates=['draft','review','approved','published'];
 
 export function statementOf(data,id) {
   key(id,'声明');
   return itemOf(data.statements,id,'声明');
+}
+
+function itemOf(object,id,name) {
+  verify(typeof id==='string' && Object.hasOwn(object,id),'reference',name+'不存在',404);
+  return object[id];
 }
 
 function checkVersion(statement,input) {
@@ -19,24 +25,40 @@ function record(statement,event,actor,at,note) {
   return statement;
 }
 
+// 事实版在声明族内共享：同一统计指纹沿用原事实版，新材料取得族内下一事实版。
+function nextFactVersion(data,family,fingerprint) {
+  const packets=familyMembers(data,family).flatMap(member=>member.published);
+  const matching=packets.filter(packet=>packet.fingerprint===fingerprint)
+    .map(packet=>packet.numbers.factVersion);
+  if(matching.length) return Math.max(...matching);
+  return 1+packets.reduce((highest,packet)=>Math.max(highest,packet.numbers.factVersion),0);
+}
+
 export function createStatement(data,input,actor,at) {
-  const id=key(input.id,'声明');
+  const lang=languageCode(input.lang ?? 'zh');
+  const family=input.family ? key(input.family,'声明族') : key(input.id,'声明');
+  const id=input.id ? key(input.id,'声明') : statementId(family,lang);
   verify(!data.statements[id],'statement-exists','已存在相同声明号',409);
+  const selection=normalizeSelection(input);
+  ensureSharedSelection(data,family,selection);
   const statement={
-    id,title:content(input.title,'拟声明标题',84),copy:content(input.copy,'业务说明',650),
-    selection:normalizeSelection(input),version:0,history:[],state:'draft',
+    id,family,lang,
+    title:content(input.title,'拟声明标题',84),copy:content(input.copy,'业务说明',650),
+    selection,version:0,history:[],state:'draft',
     baselinePacket:null,review:null,published:[],
   };
   data.statements[id]=statement;
-  return record(statement,'drafted',actor,at,'建立声明');
+  return record(statement,'drafted',actor,at,'建立'+(lang==='zh'?'中文':'英文')+'声明');
 }
 
-export function reviseStatement(statement,input,actor,at) {
+export function reviseStatement(data,statement,input,actor,at) {
   checkVersion(statement,input);
   verify(statement.state==='draft','not-editable','只有草稿可以修改',409);
   statement.title=content(input.title,'拟声明标题',84);
   statement.copy=content(input.copy,'业务说明',650);
-  statement.selection=normalizeSelection(input);
+  const selection=normalizeSelection(input);
+  ensureSharedSelection(data,statement.family,selection,statement.id);
+  statement.selection=selection;
   return record(statement,'edited',actor,at,'修改拟发布内容');
 }
 
@@ -78,12 +100,19 @@ export function issue(data,statement,input,actor,at) {
   verify(fresh.ready && fresh.fingerprint===statement.review.fingerprint
     && input.fingerprint===fresh.fingerprint,'facts-moved','审校后的证据已更新，不能发布',409);
   const previous=statement.published.at(-1);
+  const sameFact=previous && previous.fingerprint===fresh.fingerprint;
+  const factVersion=sameFact ? previous.numbers.factVersion : nextFactVersion(data,statement.family,fresh.fingerprint);
+  const textVersion=sameFact ? previous.numbers.textVersion+1 : 1;
   const packet={
-    id:statement.id,release:(previous?.release??0)+1,previous:previous?.release??null,
+    id:statement.id,family:statement.family,lang:statement.lang,
+    release:(previous?.release??0)+1,previous:previous?.release??null,
     title:statement.title,copy:statement.copy,numbers:statement.baselinePacket,
     fingerprint:fresh.fingerprint,reviewer:statement.review.by,editor:actor,at,
+    changeKind:sameFact?'copy':'facts',
     note:content(input.note,'发布时间说明'),
   };
+  packet.numbers.factVersion=factVersion;
+  packet.numbers.textVersion=textVersion;
   statement.published.push(packet);
   statement.state='published';
   return record(statement,'issued',actor,at,packet.note);
@@ -100,5 +129,8 @@ export function reopen(statement,input,actor,at) {
 
 export function reviewView(data,statement) {
   const facts=measurement(data,statement.selection);
-  return { statement,facts,needsRecheck:Boolean(statement.review&&statement.review.fingerprint!==facts.fingerprint) };
+  return {
+    statement,facts,needsRecheck:Boolean(statement.review&&statement.review.fingerprint!==facts.fingerprint),
+    family:familyOfId(statement.id),lang:statement.lang,
+  };
 }

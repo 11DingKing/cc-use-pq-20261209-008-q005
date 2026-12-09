@@ -41,6 +41,9 @@ th,td{border-bottom:1px solid #e5e2d9;padding:9px;text-align:left}
 th{background:#f0f2ed;color:#53626a}
 .warning{color:#9b5b25}
 .message{min-height:1.5em}
+.lang-badge{display:inline-block;background:#294f67;color:#fdfaf3;padding:2px 9px;border-radius:999px;font-size:13px}
+.peers{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.lang-link{background:#eef3f6;padding:3px 10px;border-radius:999px;font-size:14px}
 .chart-row{display:grid;grid-template-columns:110px 1fr 90px;gap:10px;align-items:center}
 progress{width:100%;accent-color:#5b7d74}
 :focus-visible{outline:2px solid #567e95;outline-offset:2px}

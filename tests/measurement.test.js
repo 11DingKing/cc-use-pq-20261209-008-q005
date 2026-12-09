@@ -164,8 +164,9 @@ test('倒查已刊发引用与当前涉及范围并重构冻结值',()=>{
   save(data,{numerator:4});
   const old=revisionImpact(data,'EAST','reuse','2026-11',1);
   assert.equal(old.current,2);
-  assert.equal(old.published[0].release,1);
-  assert.equal(old.published[0].latest,true);
+  // 中英文两个语言版本的刊发 1 都引用了该来源版次
+  assert.equal(old.published.length,2);
+  assert.ok(old.published.every(row=>row.latest===true&&row.release===1));
   assert.equal(old.drafts[0].reviewed,true);
   const next=revisionImpact(data,'EAST','reuse','2026-11',2);
   assert.equal(next.published.length,0);

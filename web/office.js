@@ -7,8 +7,8 @@ async function queue(context) {
   const target=el('div',{});
   function listing() {
     const rows=data.rows.filter(row=>!chosen.value||row.state===chosen.value);
-    target.replaceChildren(table(['声明','月份','状态','材料','刊发'],rows.map(row=>[
-      button(row.id,()=>context.open('review',row.id)),row.period,status(row.state),
+    target.replaceChildren(table(['声明','语言','月份','状态','材料','刊发'],rows.map(row=>[
+      button(row.id,()=>context.open('review',row.id)),row.lang==='zh'?'中文':'English',row.period,status(row.state),
       row.stale?'材料有变化':row.ready?'材料齐备':'尚缺资料',row.released??'—',
     ])));
   }

@@ -54,8 +54,10 @@ function actions(context,detail) {
 function history(statement) {
   return panel('声明处理记录',table(['步骤','操作者','当时说明','时间'],statement.history.map(row=>[
     row.event,row.actor,row.note,row.at,
-  ])),table(['刊发号','标题','正式时间'],statement.published.map(packet=>[
-    el('a',{href:'/public/'+statement.id+'/'+packet.release},String(packet.release)),packet.title,packet.at,
+  ])),table(['刊发号','文案版','事实版','变化','标题','正式时间'],statement.published.map(packet=>[
+    el('a',{href:'/public/'+statement.id+'/'+packet.release},String(packet.release)),
+    packet.numbers.textVersion,packet.numbers.factVersion,
+    packet.changeKind==='copy'?'仅文案':'事实更新',packet.title,packet.at,
   ])));
 }
 export async function render(context) {
@@ -72,7 +74,9 @@ export async function render(context) {
     const {renderChart}=await import('./chart.js');
     if(context.active()) renderChart(facts,chart);
   });
-  context.root.replaceChildren(panel(statement.title,status(statement.state),el('p',{},statement.copy),
-      el('p',{},'声明 '+statement.id+' · 办理版 '+statement.version),statement.state==='draft'?editButton:null,edit),
+  context.root.replaceChildren(panel(statement.title,status(statement.state),
+    el('p',{},'语言 '+(statement.lang==='zh'?'中文':'English')+' · 声明族 '+statement.family),
+    el('p',{},statement.copy),
+    el('p',{},'声明 '+statement.id+' · 办理版 '+statement.version),statement.state==='draft'?editButton:null,edit),
     factsPanel(facts),acceptedPacket(detail),panel('网点比较',show,chart),actions(context,detail),history(statement));
 }

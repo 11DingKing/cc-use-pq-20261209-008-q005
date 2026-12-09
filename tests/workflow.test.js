@@ -46,7 +46,8 @@ test('缺项不能送审，补齐后只有规范岗位能产生审批',t=>{
   const approved=action('TRIAL','review',{verdict:'approve'}).statement;
   assert.equal(approved.review.by,'ZHOU');
   assert.equal(approved.state,'approved');
-  assert.equal(office.directory().length,1);
+  assert.equal(office.directory().length,2);
+  assert.equal(office.directory({lang:'en'}).length,1);
   assert.equal(action('TRIAL','publish').statement.state,'published');
   const publicRecord=office.release('TRIAL',1);
   assert.equal(publicRecord.packet.numbers.current.perMille,800);
@@ -119,23 +120,38 @@ test('再签新稿保留旧公开凭证，来源变更准确对照',t=>{
   assert.equal(office.verifyRelease('RECYCLE',1).identical,true);
 });
 
-test('修改范围时明确不直接比较，新旧发布索引及来源独立保存',t=>{
+test('同族语言不能单方面改口径；独立声明可改范围，新旧发布索引及来源独立保存',t=>{
   const {office,action}=setup(t);
   action('RECYCLE','reopen');
   const {statement}=office.statement('RECYCLE');
-  action('RECYCLE','edit',{...statement.selection,scope:['NORTH'],title:'北区回收结果',copy:'独立网点'});
+  assert.throws(()=>action('RECYCLE','edit',{...statement.selection,scope:['NORTH'],title:'北区回收结果',copy:'独立网点'}),
+    {code:'family-scope'});
+  // 撤回草稿修改后，原范围仍可继续办理
+  action('RECYCLE','edit',{...statement.selection,title:statement.title,copy:statement.copy});
   action('RECYCLE','propose');
   action('RECYCLE','review',{verdict:'approve'});
   action('RECYCLE','publish');
-  const diff=office.compare('RECYCLE',1,2);
-  assert.equal(diff.changedScope,true);
-  assert.equal(diff.change,null);
-  assert.equal(diff.revisions.length,2);
-  assert.deepEqual(office.release('RECYCLE',1).packet.numbers.selection.scope,['EAST','NORTH']);
-  assert.deepEqual(office.release('RECYCLE',2).packet.numbers.selection.scope,['NORTH']);
-  assert.equal(office.directory()[0].title,'北区回收结果');
-  assert.throws(()=>office.compare('RECYCLE',2,2),{code:'compare-same'});
-  assert.throws(()=>office.compare('RECYCLE',null,2),{code:'integer'});
+  // 没有兄弟语言的独立声明可以调整范围（草稿首次刊发）
+  const response=office.statement('RESPONSE').statement;
+  action('RESPONSE','edit',{...response.selection,scope:['NORTH'],title:'北区答复结果',copy:'独立网点'});
+  action('RESPONSE','propose');
+  action('RESPONSE','review',{verdict:'approve'});
+  action('RESPONSE','publish');
+  assert.deepEqual(office.release('RESPONSE',1).packet.numbers.selection.scope,['NORTH']);
+  // 再刊发一次同范围新文案，验证比较入口的两个不同刊发版
+  action('RESPONSE','reopen');
+  const again=office.statement('RESPONSE').statement;
+  action('RESPONSE','edit',{...again.selection,scope:['NORTH'],title:'北区答复结果',copy:'更新后的独立网点文案'});
+  action('RESPONSE','propose');
+  action('RESPONSE','review',{verdict:'approve'});
+  action('RESPONSE','publish');
+  const diff=office.compare('RESPONSE',1,2);
+  assert.equal(diff.changedScope,false);
+  assert.equal(diff.changeKind,'copy');
+  assert.deepEqual(office.release('RESPONSE',1).packet.numbers.selection.scope,['NORTH']);
+  assert.deepEqual(office.release('RESPONSE',2).packet.numbers.selection.scope,['NORTH']);
+  assert.throws(()=>office.compare('RESPONSE',2,2),{code:'compare-same'});
+  assert.throws(()=>office.compare('RESPONSE',null,2),{code:'integer'});
 });
 
 test('重复流水、失败写入和两个数据库连接不会丢失实际历史',t=>{
@@ -169,6 +185,11 @@ test('档案验证能发现持久化引用和刊发数值的异常',t=>{
     d=>{d.statements.RECYCLE.published[0].release=3;},
     d=>{d.statements.RECYCLE.version=99;},
     d=>{d.sources['EAST/reuse/2026-11'][0].numerator=99;},
+    d=>{d.statements.RECYCLE.lang='en';},
+    d=>{d.statements.RECYCLE.published[0].numbers.factVersion=9;},
+    d=>{d.statements.RECYCLE.published[0].changeKind='copy';},
+    d=>{d.statements.RECYCLE_EN.published[0].numbers.factVersion=2;},
+    d=>{d.statements.RECYCLE_EN.selection.scope=['NORTH'];},
   ]) {
     const data=structuredClone(original);
     edit(data);
@@ -209,5 +230,9 @@ test('当前来源与旧刊发值具有不同身份，迟来旧版不取消待�
   assert.equal(office.release('RECYCLE',1).packet.numbers.current.perMille,760);
   assert.equal(office.verifyRelease('RECYCLE',1).identical,true);
   assert.equal(office.impact('EAST','reuse','2026-11',2).published.length,0);
-  assert.equal(office.impact('EAST','reuse','2026-11',1).published.length,1);
+  // 同一事实来源被中英文两个语言版本引用，来源更新同时影响两个市场
+  const impact=office.impact('EAST','reuse','2026-11',1);
+  assert.equal(impact.published.length,2);
+  assert.deepEqual(impact.published.map(row=>row.id).sort(),['RECYCLE','RECYCLE_EN']);
+  assert.equal(office.release('RECYCLE_EN',1).status,'recheck');
 });

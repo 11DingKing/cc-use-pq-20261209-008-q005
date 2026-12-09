@@ -2,6 +2,11 @@ export const sites = {
   EAST: '东岸中心', NORTH: '北区工坊', WEST: '西城服务站', SOUTH: '南区分部',
 };
 
+export const languages = {
+  zh: { title: '中文', hreflang: 'zh-CN' },
+  en: { title: 'English', hreflang: 'en' },
+};
+
 export const metrics = {
   reuse: { title:'包装回收率', part:'实际回收批次', total:'交付包装批次', unit:'批次', theme:'责任' },
   resolved: { title:'按期答复率', part:'期内答复工单', total:'到期待答工单', unit:'工单', theme:'沟通' },
@@ -67,4 +72,9 @@ export function person(id,work) {
   const actor=people[id];
   verify(actor?.work===work,'desk-role','此岗位无权办理该操作',403);
   return actor;
+}
+
+export function languageCode(value) {
+  verify(typeof value==='string' && Object.hasOwn(languages,value),'language','语言代码须为 zh 或 en');
+  return value;
 }

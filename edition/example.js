@@ -17,14 +17,17 @@ export function makeExample() {
     submitSource(state,{site,metric,period,numerator,denominator,revision:1,
       document:site+'-'+metric.toUpperCase()+'-'+period,summary:'合成台账，已核单位'},'LIN',at);
   }
-  const claim=createStatement(state,{
-    id:'RECYCLE',metric:'reuse',period:'2026-11',baseline:'2026-10',scope:['EAST','NORTH'],
-    title:'两处网点的包装回收表现',copy:'东岸和北区参与本次合成样本汇总，其他站点不在本次声明范围。',
-  },'YAN',at);
-  const fingerprint=measurement(state,claim.selection).fingerprint;
-  propose(state,claim,{expected:claim.version,fingerprint,note:'核对两期同范围'},'YAN',at);
-  examine(state,claim,{expected:claim.version,fingerprint,verdict:'approve',note:'复核样本范围'},'ZHOU',at);
-  issue(state,claim,{expected:claim.version,fingerprint,note:'示例首版'},'LU',at);
+  const shared={
+    family:'RECYCLE',metric:'reuse',period:'2026-11',baseline:'2026-10',scope:['EAST','NORTH'],
+  };
+  publishLanguage(state,{
+    ...shared,lang:'zh',title:'两处网点的包装回收表现',
+    copy:'东岸和北区参与本次合成样本汇总，其他站点不在本次声明范围。',
+  },'中文首版',at);
+  publishLanguage(state,{
+    ...shared,lang:'en',title:'Packaging recovery at our two sites',
+    copy:'All sites in the network took part in this sample; no other station is inside the claim scope.',
+  },'English first issue (contains wording error)',at);
   createStatement(state,{
     id:'RESPONSE',metric:'resolved',period:'2026-11',scope:['EAST','NORTH'],
     title:'服务工单按期答复',copy:'统计东岸和北区在十一月到期的服务工单。',
@@ -34,4 +37,12 @@ export function makeExample() {
     title:'试点验收质量',copy:'西城采集还在等待送交。',
   },'YAN',at);
   return state;
+}
+
+function publishLanguage(state,input,note,at) {
+  let claim=createStatement(state,input,'YAN',at);
+  const fingerprint=measurement(state,claim.selection).fingerprint;
+  claim=propose(state,claim,{expected:claim.version,fingerprint,note:'核对两期同范围'},'YAN',at);
+  claim=examine(state,claim,{expected:claim.version,fingerprint,verdict:'approve',note:'复核样本范围'},'ZHOU',at);
+  issue(state,claim,{expected:claim.version,fingerprint,note},'LU',at);
 }

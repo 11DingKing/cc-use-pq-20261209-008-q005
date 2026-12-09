@@ -34,8 +34,14 @@ export function validate(data) {
       fact(data.sources[id]?.some(row=>row.revision===ref.revision&&row.document===ref.document),'公开引用 '+id);
     }
   }
+  const familyLanguages={};
   for (const [id,statement] of Object.entries(data.statements)) {
     fact(statement.id===id&&statement.version===statement.history.length,'审校流程 '+id);
+    fact(statement.family&&['zh','en'].includes(statement.lang)
+      &&(statement.lang==='en'?statement.id===statement.family+'_EN':statement.id===statement.family),'语言声明 '+id);
+    const group=familyLanguages[statement.family]??(familyLanguages[statement.family]=[]);
+    fact(!group.includes(statement.lang),'族内语言重复 '+id);
+    group.push(statement.lang);
     if (statement.state!=='draft') {
       fact(statement.review?.fingerprint&&statement.baselinePacket,'已送审事实 '+id);
       references(statement.baselinePacket);
@@ -44,10 +50,34 @@ export function validate(data) {
     for (const packet of statement.published) {
       fact(packet.id===id&&packet.previous===(version||null)&&packet.release===++version,'刊发链 '+id);
       fact(packet.reviewer&&packet.fingerprint,'公开审校 '+id);
+      fact(packet.lang===statement.lang&&packet.family===statement.family,'语言归属 '+id);
+      fact(['copy','facts'].includes(packet.changeKind),'刊发变化类别 '+id);
+      const samePrior=version>1&&statement.published[version-2].fingerprint===packet.fingerprint;
+      fact(packet.changeKind===(samePrior?'copy':'facts'),'文案与事实版本类别 '+id);
+      fact(Number.isSafeInteger(packet.numbers.factVersion)&&packet.numbers.factVersion>=1
+        &&Number.isSafeInteger(packet.numbers.textVersion)&&packet.numbers.textVersion>=1,'版次编号 '+id);
+      if(version>1) {
+        const earlier=statement.published[version-2];
+        fact(packet.numbers.textVersion===(samePrior?earlier.numbers.textVersion+1:1),'文案版递增 '+id);
+        fact(packet.numbers.factVersion===(samePrior?earlier.numbers.factVersion:packet.numbers.factVersion)
+          &&packet.numbers.factVersion>=earlier.numbers.factVersion,'事实版顺序 '+id);
+      }
       references(packet.numbers);
       fact(reconstruct(data,packet).identical,'公开统计与原证不符 '+id);
     }
   }
+  // 同一事实族的各语言版本必须共用事实口径，且同一统计指纹对应同一个事实版。
+  const families={};
+  for(const statement of Object.values(data.statements)) {
+    const seen=families[statement.family]??(families[statement.family]={selections:[],facts:new Map()});
+    seen.selections.push(JSON.stringify(statement.selection));
+    for(const packet of statement.published) {
+      const held=seen.facts.get(packet.fingerprint);
+      fact(held===undefined||held===packet.numbers.factVersion,'族内事实版不一致 '+statement.id);
+      seen.facts.set(packet.fingerprint,packet.numbers.factVersion);
+    }
+  }
+  for(const seen of Object.values(families)) fact(new Set(seen.selections).size===1,'族内事实口径一致');
 }
 
 export class Archive {
